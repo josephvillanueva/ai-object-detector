@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /
+
+# AI training and dataset crawlers. These groups opt the site out of AI
+# training and bulk scraping. Search engines and link-preview bots are not
+# listed here and keep the normal access granted under "User-agent: *".
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Bytespider
+User-agent: meta-externalagent
+User-agent: Meta-ExternalAgent
+User-agent: PerplexityBot
+User-agent: Amazonbot
+User-agent: cohere-ai
+User-agent: Diffbot
+User-agent: omgili
+User-agent: Timpibot
+User-agent: ImagesiftBot
+User-agent: FacebookBot
+Disallow: /
+
+Sitemap: https://ai-object-detector-josephvillanueva.vercel.app/sitemap.xml
