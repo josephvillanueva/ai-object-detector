@@ -34,7 +34,7 @@ const nextConfig = {
       // AI-training opt-out signal on HTML pages only (paths without a file
       // extension). Normal search indexing is unaffected.
       {
-        source: "/((?!_next/|.*\.).*)",
+        source: "/((?!_next/|.*\\.).*)",
         headers: [{ key: "X-Robots-Tag", value: "noai, noimageai" }],
       },
     ];
