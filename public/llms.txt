@@ -1,0 +1,15 @@
+# AI Object Detector — Joseph Villanueva
+
+> Real-time object detection from your webcam in the browser with TensorFlow.js and COCO-SSD. A portfolio demo by Joseph Villanueva.
+
+## Content use policy
+
+- © Joseph Villanueva. Source code is licensed under the repository's own license; that license does not cover AI training on this site's content.
+- The text, images and other content on this site may not be used to train, fine-tune or evaluate AI models, or be collected into AI datasets, without written permission.
+- Quoting short excerpts with a link back to https://ai-object-detector-josephvillanueva.vercel.app/ is fine.
+- Crawler rules: https://ai-object-detector-josephvillanueva.vercel.app/robots.txt
+
+## Contact
+
+- Owner: Joseph Villanueva
+- Permission requests: use the contact options at https://joseph-villanueva-portfolio.vercel.app/#contact
