@@ -5,6 +5,7 @@ import Webcam from "react-webcam";
 import { load as loadCocoSsd } from "@tensorflow-models/coco-ssd";
 // Registers the WebGL and CPU backends that COCO-SSD runs on.
 import "@tensorflow/tfjs";
+import { describe } from "@/utils/describe";
 import { renderPredictions } from "@/utils/render-predictions";
 
 const MIN_SCORE = 0.6;
@@ -17,7 +18,7 @@ const CAMERA_MESSAGES = {
     "The camera is already in use by another app. Close it and reload.",
 };
 
-// Groups predictions by class, keeping the count and best score for each.
+// Groups predictions by class with a count, most confident first.
 function summarise(predictions) {
   const byClass = new Map();
   for (const { class: label, score } of predictions) {
@@ -29,9 +30,33 @@ function summarise(predictions) {
   return [...byClass.values()].sort((a, b) => b.score - a.score);
 }
 
-// Coarse fingerprint so the panel only re-renders when what it shows changes.
+// Order-independent, so the headline only changes when what is in view does.
 const fingerprint = (summary) =>
-  summary.map((s) => `${s.label}:${s.count}:${Math.round(s.score * 20)}`).join("|");
+  summary.map((s) => `${s.label}:${s.count}`).sort().join("|");
+
+// A drawn desk with the same boxes the camera view gets.
+const DeskExample = () => (
+  <svg viewBox="0 0 420 200" className="min-h-0 w-full max-w-lg shrink" aria-hidden="true">
+    <path d="M10 184h400" stroke="#4b5040" strokeWidth="4" strokeLinecap="round" />
+    <rect x="58" y="70" width="152" height="96" rx="8" fill="#7d8570" />
+    <rect x="67" y="79" width="134" height="78" rx="3" fill="#30352a" />
+    <path d="M40 170h188l8 12H32z" fill="#a3ab95" />
+    <path d="M296 120h54v46a16 16 0 0 1-16 16h-22a16 16 0 0 1-16-16z" fill="#e8e9e1" />
+    <path d="M350 132h8a13 13 0 0 1 0 26h-8" fill="none" stroke="#e8e9e1" strokeWidth="8" />
+    <g fill="none" stroke="#ffb000" strokeWidth="3">
+      <rect x="24" y="58" width="220" height="130" rx="8" />
+      <rect x="284" y="108" width="98" height="80" rx="8" />
+    </g>
+    <g fill="#ffb000">
+      <rect x="24" y="26" width="76" height="26" rx="13" />
+      <rect x="284" y="76" width="54" height="26" rx="13" />
+    </g>
+    <g fill="#1c1400" fontSize="15" fontWeight="600">
+      <text x="38" y="44">laptop</text>
+      <text x="298" y="94">cup</text>
+    </g>
+  </svg>
+);
 
 const ObjectDetection = () => {
   const webcamRef = useRef(null);
@@ -39,9 +64,11 @@ const ObjectDetection = () => {
   const modelRef = useRef(null);
 
   const [modelStatus, setModelStatus] = useState("loading");
+  // The camera only starts when asked, so nobody meets a permission prompt cold.
+  const [started, setStarted] = useState(false);
   const [cameraError, setCameraError] = useState(null);
   const [cameraReady, setCameraReady] = useState(false);
-  const [aspectRatio, setAspectRatio] = useState(4 / 3);
+  const [aspectRatio, setAspectRatio] = useState(16 / 9);
   const [paused, setPaused] = useState(false);
   const [detected, setDetected] = useState([]);
   const [fps, setFps] = useState(0);
@@ -90,7 +117,7 @@ const ObjectDetection = () => {
   // One detection per animation frame, and the next frame is only requested
   // after the current detection resolves, so inference calls never overlap.
   useEffect(() => {
-    if (modelStatus !== "ready" || !cameraReady || paused) return;
+    if (modelStatus !== "ready" || !started || !cameraReady || paused) return;
 
     let frameId;
     let stopped = false;
@@ -151,7 +178,7 @@ const ObjectDetection = () => {
       stopped = true;
       cancelAnimationFrame(frameId);
     };
-  }, [modelStatus, cameraReady, paused]);
+  }, [modelStatus, started, cameraReady, paused]);
 
   const refreshCameras = useCallback(async () => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
@@ -207,151 +234,135 @@ const ObjectDetection = () => {
 
   if (fatal) {
     return (
-      <p
-        role="alert"
-        className="max-w-xl rounded-2xl border border-red-400/30 bg-red-500/10 p-5 text-red-100"
-      >
-        {fatal}
-      </p>
+      <div role="alert" className="max-w-xl pt-8">
+        <p className="text-2xl font-semibold">{fatal}</p>
+        {cameraError && (
+          <button
+            type="button"
+            onClick={() => {
+              setCameraError(null);
+              setCameraReady(false);
+            }}
+            className="mt-6 min-h-11 rounded-full bg-button px-5 font-semibold text-button-ink transition-opacity hover:opacity-85"
+          >
+            Try again
+          </button>
+        )}
+      </div>
     );
   }
 
-  const running = modelStatus === "ready" && cameraReady;
-  const rate = fps < 10 ? fps.toFixed(1) : Math.round(fps);
+  const running = started && modelStatus === "ready" && cameraReady;
+  const seen = describe(detected);
+
+  const turnOff = () => {
+    setStarted(false);
+    setCameraReady(false);
+    setPaused(false);
+    setSwitching(false);
+    setDetected([]);
+    setFps(0);
+  };
+
+  let headline = "See what your camera sees";
+  if (running) headline = seen ? `I see ${seen}.` : "Nothing I recognise yet.";
+  else if (started) {
+    headline = modelStatus === "loading" ? "Getting ready" : "Waiting for your camera";
+  }
+
+  let hint = "Point it at your desk and it names what it finds. No video leaves your device.";
+  if (running && !seen) hint = "Try a person, a cup or a phone.";
+  else if (running) hint = paused ? "Paused on the last frame checked." : "";
+  else if (started) {
+    hint =
+      modelStatus === "loading"
+        ? "Downloading the detection model. Later visits start faster."
+        : "Your browser should be asking for permission.";
+  }
+
+  const quiet =
+    "min-h-11 rounded-full px-5 font-semibold ring-1 ring-inset ring-current/30 transition-colors hover:bg-ink/10 disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <section aria-label="Camera">
-        <div
-          className="relative overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-white/10"
-          style={{ aspectRatio }}
+    <div>
+      {/* Space for two lines, so the camera does not jump as objects come and go. */}
+      <div className="mb-6 flex min-h-32 flex-col justify-end sm:min-h-40">
+        <h1
+          aria-live="polite"
+          className="max-w-4xl text-balance text-4xl font-semibold leading-tight tracking-tight sm:text-5xl sm:leading-tight"
         >
-          <Webcam
-            ref={webcamRef}
-            className="absolute inset-0 h-full w-full object-cover"
-            muted
-            audio={false}
-            videoConstraints={videoConstraints}
-            onUserMedia={handleUserMedia}
-            onUserMediaError={handleCameraError}
-          />
-          <canvas
-            ref={canvasRef}
-            className="pointer-events-none absolute inset-0 h-full w-full"
-            aria-hidden="true"
-          />
+          {headline}
+        </h1>
+        <p className="mt-2 min-h-7 text-lg text-muted">{hint}</p>
+      </div>
 
-          {running && (
-            <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2 text-xs font-medium">
-              {/* One static dot, because it marks real state (live or paused). */}
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-950/70 px-2.5 py-1 backdrop-blur-sm">
-                <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 rounded-full ${paused ? "bg-zinc-500" : "bg-red-500"}`}
-                />
-                {paused ? "Paused" : "Live"}
-              </span>
-              {!paused && (
-                <span className="rounded-full bg-zinc-950/70 px-2.5 py-1 tabular-nums backdrop-blur-sm">
-                  {rate} fps
-                </span>
-              )}
-            </div>
-          )}
-
-          {!running && (
-            <div className="absolute inset-0 grid place-items-center bg-zinc-900 px-6 text-center">
-              <div>
-                <p className="font-medium text-zinc-200">
-                  {modelStatus === "loading"
-                    ? "Downloading the detection model"
-                    : "Waiting for camera access"}
-                </p>
-                <p className="mt-1 text-sm text-zinc-500">
-                  {modelStatus === "loading"
-                    ? "Your browser caches it, so later visits start faster."
-                    : "Your browser should be asking for permission."}
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2">
+      <div
+        className="relative mx-auto max-h-[68dvh] w-full overflow-hidden rounded-3xl bg-[#22251d]"
+        style={{ aspectRatio, maxWidth: `calc(68dvh * ${aspectRatio})` }}
+      >
+        {started ? (
+          <>
+            <Webcam
+              ref={webcamRef}
+              className="absolute inset-0 h-full w-full object-cover"
+              muted
+              audio={false}
+              videoConstraints={videoConstraints}
+              onUserMedia={handleUserMedia}
+              onUserMediaError={handleCameraError}
+            />
+            <canvas
+              ref={canvasRef}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              aria-hidden="true"
+            />
+          </>
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-4 sm:gap-8">
+            <DeskExample />
             <button
               type="button"
-              onClick={() => setPaused((p) => !p)}
-              disabled={!running}
-              aria-pressed={paused}
-              className="rounded-xl bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-900 transition hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={() => setStarted(true)}
+              className="min-h-12 shrink-0 rounded-full bg-signal px-8 text-lg sm:min-h-14 font-semibold text-[#1c1400] transition-colors hover:bg-[#ffc340]"
             >
-              {paused ? "Resume detection" : "Pause detection"}
+              Start camera
             </button>
-            {cameras.length > 1 && (
-              <button
-                type="button"
-                onClick={switchCamera}
-                disabled={!running || switching}
-                className="rounded-xl px-4 py-2 text-sm font-semibold text-zinc-100 ring-1 ring-white/20 transition hover:bg-white/10 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {switching ? "Switching camera..." : "Switch camera"}
-              </button>
-            )}
           </div>
-          <p className="text-sm text-zinc-500">
-            Shows objects detected with at least {Math.round(MIN_SCORE * 100)}%
-            confidence
-          </p>
+        )}
+      </div>
+
+      {started && (
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            disabled={!running}
+            className="min-h-11 rounded-full bg-button px-5 font-semibold text-button-ink transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {paused ? "Resume" : "Pause"}
+          </button>
+          {cameras.length > 1 && (
+            <button type="button" onClick={switchCamera} disabled={!running || switching} className={quiet}>
+              {switching ? "Switching" : "Switch camera"}
+            </button>
+          )}
+          <button type="button" onClick={turnOff} className={quiet}>
+            Turn off
+          </button>
         </div>
-      </section>
+      )}
 
-      <aside className="flex flex-col gap-4">
-        <section className="rounded-2xl bg-white/3 p-5 ring-1 ring-white/10">
-          <h2 className="font-semibold">Detected now</h2>
-          <div aria-live="polite">
-            {detected.length === 0 ? (
-              <p className="mt-3 text-sm text-zinc-500">
-                Nothing yet. Try pointing the camera at a person or a coffee
-                mug.
-              </p>
-            ) : (
-              <ul className="mt-3 flex flex-col gap-3">
-                {detected.map(({ label, count, score }) => (
-                  <li key={label}>
-                    <div className="flex items-baseline justify-between text-sm">
-                      <span className="font-medium capitalize">
-                        {label}
-                        {count > 1 && (
-                          <span className="ml-1.5 text-zinc-500">×{count}</span>
-                        )}
-                      </span>
-                      <span className="tabular-nums text-zinc-400">
-                        {Math.round(score * 100)}%
-                      </span>
-                    </div>
-                    <div
-                      aria-hidden="true"
-                      className="mt-1.5 h-1 rounded-full bg-cyan-400"
-                      style={{ width: `${score * 100}%` }}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-
-        <section className="px-1">
-          <h2 className="font-semibold">How it works</h2>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-            The COCO-SSD model runs through TensorFlow.js on your own GPU, or
-            your CPU if there isn&apos;t one, and checks each frame the moment
-            the last check finishes. Nothing is sent to a server, which is why
-            this works as a static site with no backend.
-          </p>
-        </section>
-      </aside>
+      <details className="mt-10 max-w-2xl">
+        <summary className="cursor-pointer py-2 font-semibold">How it works</summary>
+        <p className="mt-1 leading-relaxed text-muted">
+          A model called COCO-SSD runs in your browser through TensorFlow.js and
+          checks one frame after another for 80 everyday objects. It shows the
+          ones it is at least {Math.round(MIN_SCORE * 100)}% sure about.
+          {running && !paused && fps > 0
+            ? ` Right now it checks about ${fps < 10 ? fps.toFixed(1) : Math.round(fps)} frames a second.`
+            : ""}
+        </p>
+      </details>
     </div>
   );
 };

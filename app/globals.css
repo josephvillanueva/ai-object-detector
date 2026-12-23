@@ -1,5 +1,32 @@
 @import 'tailwindcss';
 
+:root {
+  --page: #f2f3ef;
+  --ink: #1b1d17;
+  --muted: #5b6053;
+  --button: #1b1d17;
+  --button-ink: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #161813;
+    --ink: #f1f2ec;
+    --muted: #a6ab9b;
+    --button: #f1f2ec;
+    --button-ink: #161813;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-button: var(--button);
+  --color-button-ink: var(--button-ink);
+  --color-signal: #ffb000;
+}
+
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,
   so we've added these compatibility styles to make sure everything still
@@ -20,11 +47,11 @@
 
 @layer base {
   body {
-    @apply bg-[#07070b] text-zinc-100 antialiased;
+    @apply bg-page text-ink antialiased;
   }
 
   :focus-visible {
-    @apply outline-solid outline-2 outline-offset-2 outline-cyan-400;
+    @apply outline-solid outline-2 outline-offset-2 outline-ink;
   }
 }
 

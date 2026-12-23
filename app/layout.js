@@ -1,7 +1,7 @@
-import { Geist } from "next/font/google";
+import { Hanken_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const geist = Geist({ subsets: ["latin"] });
+const hanken = Hanken_Grotesk({ subsets: ["latin"] });
 
 export const metadata = {
   title: "AI Object Detector | Joseph Villanueva",
@@ -12,7 +12,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={geist.className}>{children}</body>
+      <body className={hanken.className}>{children}</body>
     </html>
   );
 }
