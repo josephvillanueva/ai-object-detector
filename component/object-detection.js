@@ -114,6 +114,14 @@ const ObjectDetection = () => {
     };
   }, [cameraReady]);
 
+  // Pausing holds the picture too, so the boxes still match what is shown.
+  useEffect(() => {
+    const video = webcamRef.current?.video;
+    if (!cameraReady || !video) return;
+    if (paused) video.pause();
+    else video.play().catch(() => {});
+  }, [cameraReady, paused]);
+
   // One detection per animation frame, and the next frame is only requested
   // after the current detection resolves, so inference calls never overlap.
   useEffect(() => {
@@ -193,9 +201,14 @@ const ObjectDetection = () => {
     return () => media.removeEventListener("devicechange", refreshCameras);
   }, [refreshCameras]);
 
-  const handleUserMedia = useCallback(() => {
+  const handleUserMedia = useCallback((stream) => {
     setCameraReady(true);
     setSwitching(false);
+    // Unplugging the camera, or another app taking it, ends the track. This
+    // does not fire when the page itself stops the camera.
+    stream?.getVideoTracks()[0]?.addEventListener("ended", () => {
+      setCameraError("The camera was disconnected. Plug it back in, then try again.");
+    });
     refreshCameras();
   }, [refreshCameras]);
 
@@ -236,12 +249,25 @@ const ObjectDetection = () => {
     return (
       <div role="alert" className="max-w-xl pt-8">
         <p className="text-2xl font-semibold">{fatal}</p>
-        {cameraError && (
+        {modelStatus === "error" ? (
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-6 min-h-11 rounded-full bg-button px-5 font-semibold text-button-ink transition-opacity hover:opacity-85"
+          >
+            Reload
+          </button>
+        ) : (
           <button
             type="button"
             onClick={() => {
               setCameraError(null);
               setCameraReady(false);
+              // The chosen camera may be the one that is gone.
+              setCameraIndex(null);
+              setSwitching(false);
+              setPaused(false);
+              setDetected([]);
             }}
             className="mt-6 min-h-11 rounded-full bg-button px-5 font-semibold text-button-ink transition-opacity hover:opacity-85"
           >
